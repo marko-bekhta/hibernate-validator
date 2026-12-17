@@ -411,6 +411,7 @@ public class ValidatorImpl implements Validator, ExecutableValidator {
 		else {
 			validateConstraintsForDefaultGroup( validationContext, valueContext );
 		}
+		validationContext.markCurrentBeanAsProcessed( valueContext );
 	}
 
 	private <U> void validateConstraintsForDefaultGroup(BaseBeanValidationContext<?> validationContext, BeanValueContext<U, Object> valueContext) {
@@ -426,6 +427,7 @@ public class ValidatorImpl implements Validator, ExecutableValidator {
 			// if the current class redefined the default group sequence, this sequence has to be applied to all the class hierarchy.
 			if ( defaultGroupSequenceIsRedefined ) {
 				Sequence sequence = hostingBeanMetaData.getDefaultValidationSequence( valueContext.getCurrentBean() );
+				boolean validatesWholeBean = hostingBeanMetaData.getBeanClass() == beanMetaData.getBeanClass();
 
 				List<MetaConstraint<?>> classMetaConstraints = hostingBeanMetaData.getClassMetaConstraints();
 				List<MetaConstraint<?>> propertyMetaConstraints = hostingBeanMetaData.getPropertyMetaConstraints();
@@ -434,47 +436,48 @@ public class ValidatorImpl implements Validator, ExecutableValidator {
 					boolean validationSuccessful = true;
 
 					for ( Group defaultSequenceMember : groupOfGroups ) {
+						valueContext.setCurrentGroup( defaultSequenceMember.getDefiningClass() );
 						if ( validationContext.isFailFastOnPropertyViolationModeEnabled() ) {
 							boolean propertyValidationResult = propertyMetaConstraints.isEmpty()
-									|| validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz, propertyMetaConstraints,
-											defaultSequenceMember );
+									|| validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz, propertyMetaConstraints );
 							validationSuccessful = propertyValidationResult && validationSuccessful;
 							if ( propertyValidationResult ) {
 								validationSuccessful = ( classMetaConstraints.isEmpty()
-										|| validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz, classMetaConstraints,
-												defaultSequenceMember ) )
+										|| validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz, classMetaConstraints ) )
 										&& validationSuccessful;
 							}
 						}
 						else {
 							validationSuccessful = validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz,
-									hostingBeanMetaData.getAllMetaConstraints(), defaultSequenceMember ) && validationSuccessful;
+									hostingBeanMetaData.getAllMetaConstraints() ) && validationSuccessful;
+						}
+						// A superclass-local sequence does not evaluate the subclass's constraints in this group.
+						if ( validatesWholeBean ) {
+							validationContext.markCurrentBeanAsProcessed( valueContext );
 						}
 					}
-
-					validationContext.markCurrentBeanAsProcessed( valueContext );
 
 					if ( !validationSuccessful ) {
 						break;
 					}
 				}
+				// Associated beans receive Default, even when the local sequence stopped at an earlier group.
+				valueContext.setCurrentGroup( Default.class );
 			}
 			// fast path in case the default group sequence hasn't been redefined
 			else {
 				if ( validationContext.isFailFastOnPropertyViolationModeEnabled() ) {
 					boolean propertyValidationResult = validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz,
-							hostingBeanMetaData.getDirectPropertyMetaConstraints(), Group.DEFAULT_GROUP );
+							hostingBeanMetaData.getDirectPropertyMetaConstraints() );
 					if ( !validationContext.isFailFastOnPropertyViolationModeEnabled() || propertyValidationResult ) {
-						validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz, hostingBeanMetaData.getDirectClassMetaConstraints(),
-								Group.DEFAULT_GROUP );
+						validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz,
+								hostingBeanMetaData.getDirectClassMetaConstraints() );
 					}
 
 				}
 				else {
-					validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz, hostingBeanMetaData.getAllDirectMetaConstraints(),
-							Group.DEFAULT_GROUP );
+					validateConstraintsForSingleDefaultGroupElement( validationContext, valueContext, validatedInterfaces, clazz, hostingBeanMetaData.getAllDirectMetaConstraints() );
 				}
-				validationContext.markCurrentBeanAsProcessed( valueContext );
 			}
 
 			// all constraints in the hierarchy has been validated, stop validation.
@@ -485,10 +488,8 @@ public class ValidatorImpl implements Validator, ExecutableValidator {
 	}
 
 	private <U> boolean validateConstraintsForSingleDefaultGroupElement(BaseBeanValidationContext<?> validationContext, ValueContext<U, Object> valueContext,
-			final Map<Class<?>, Class<?>> validatedInterfaces, Class<? super U> clazz, List<MetaConstraint<?>> metaConstraints, Group defaultSequenceMember) {
+			final Map<Class<?>, Class<?>> validatedInterfaces, Class<? super U> clazz, List<MetaConstraint<?>> metaConstraints) {
 		boolean validationSuccessful = true;
-
-		valueContext.setCurrentGroup( defaultSequenceMember.getDefiningClass() );
 
 		if ( metaConstraints.isEmpty() ) {
 			return true;
@@ -533,8 +534,6 @@ public class ValidatorImpl implements Validator, ExecutableValidator {
 		else {
 			validateMetaConstraints( validationContext, valueContext, valueContext.getCurrentBean(), valueContext.getCurrentBeanMetaData().getAllMetaConstraints() );
 		}
-
-		validationContext.markCurrentBeanAsProcessed( valueContext );
 	}
 
 	private boolean validateMetaConstraints(BaseBeanValidationContext<?> validationContext, ValueContext<?, Object> valueContext, Object parent,

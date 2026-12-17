@@ -43,11 +43,6 @@ public abstract sealed class ValueContext<T, V> permits BeanValueContext, Execut
 	protected Class<?> currentGroup;
 
 	/**
-	 * The previous group we were validating.
-	 */
-	protected Class<?> previousGroup;
-
-	/**
 	 * The value which gets currently evaluated.
 	 */
 	private V currentValue;
@@ -148,9 +143,6 @@ public abstract sealed class ValueContext<T, V> permits BeanValueContext, Execut
 	}
 
 	public final void setCurrentGroup(Class<?> currentGroup) {
-		if ( this.previousGroup != this.currentGroup ) {
-			this.previousGroup = this.currentGroup;
-		}
 		this.currentGroup = currentGroup;
 	}
 

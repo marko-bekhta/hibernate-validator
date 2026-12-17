@@ -16,12 +16,10 @@ import org.hibernate.validator.internal.util.stereotypes.Lazy;
  */
 public final class BeanValueContext<T, V> extends ValueContext<T, V> {
 
-	/**
-	 * When we check whether the bean was validated we need to check that it was validated for the requested group.
-	 * This set tracks the groups we've already processed this bean for.
-	 */
+	// Most beans are validated for a single group. Allocate a set only for additional groups.
+	private Class<?> firstProcessedGroup;
 	@Lazy
-	private Set<Class<?>> alreadyProcessedGroups;
+	private Set<Class<?>> additionalProcessedGroups;
 
 	/**
 	 * To track when the constraint is in multiple groups, and it was already processed for some other group.
@@ -42,10 +40,10 @@ public final class BeanValueContext<T, V> extends ValueContext<T, V> {
 		this.currentValidatable = currentBeanMetaData;
 		this.currentBean = currentBean;
 		this.propertyPath = propertyPath;
-		this.alreadyProcessedGroups = null;
+		this.firstProcessedGroup = null;
+		this.additionalProcessedGroups = null;
 		this.alreadyProcessedMetaConstraints = null;
 		this.currentGroup = null;
-		this.previousGroup = null;
 	}
 
 	@Override
@@ -62,19 +60,23 @@ public final class BeanValueContext<T, V> extends ValueContext<T, V> {
 
 	@Override
 	public void markCurrentGroupAsProcessed() {
-		// if we just validate the default/single group it doesn't make sense to track it beyond the "current group" value
-		if ( this.previousGroup != null && this.previousGroup != this.currentGroup ) {
-			if ( this.alreadyProcessedGroups == null ) {
-				this.alreadyProcessedGroups = new HashSet<>();
-				this.alreadyProcessedGroups.add( this.previousGroup );
+		if ( firstProcessedGroup == null ) {
+			firstProcessedGroup = currentGroup;
+		}
+		else if ( currentGroup != firstProcessedGroup ) {
+			if ( additionalProcessedGroups == null ) {
+				additionalProcessedGroups = new HashSet<>();
 			}
-			this.alreadyProcessedGroups.add( this.currentGroup );
+			additionalProcessedGroups.add( currentGroup );
 		}
 	}
 
 	@Override
 	protected boolean isProcessedForGroup(Class<?> group) {
-		return group == this.currentGroup || ( this.alreadyProcessedGroups != null && alreadyProcessedGroups.contains( group ) );
+		// An active container cascade can be on the path even when it has no bean constraints to process.
+		return group == currentGroup
+				|| group == firstProcessedGroup
+				|| ( additionalProcessedGroups != null && additionalProcessedGroups.contains( group ) );
 	}
 
 	@Override
